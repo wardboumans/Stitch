@@ -24,7 +24,7 @@ export function sanitizeHtml(html: string, baseUrl?: string): string {
       video: ["src", "poster", "controls", "width", "height"],
       audio: ["src", "controls"],
       source: ["src", "type"],
-      iframe: ["src", "width", "height", "allowfullscreen", "frameborder", "allow"],
+      iframe: ["src", "width", "height", "allowfullscreen", "frameborder", "allow", "title", "loading"],
       td: ["colspan", "rowspan"],
       th: ["colspan", "rowspan"],
       "*": ["lang", "dir"],
@@ -44,13 +44,20 @@ export function sanitizeHtml(html: string, baseUrl?: string): string {
         const src = attribs["data-src"] || attribs["data-lazy-src"] || attribs["data-original"] || attribs.src;
         return { tagName, attribs: { ...attribs, src: absolutize(src, baseUrl) ?? "", loading: "lazy", referrerpolicy: "no-referrer" } };
       },
+      // Embeds are lazy-loaded the same way (e.g. PC Gamer's YouTube players: data-lazy-src, no src).
+      // The allowedIframeHostnames check runs after this, on the resolved src.
+      iframe: (tagName, attribs) => {
+        const src = attribs["data-src"] || attribs["data-lazy-src"] || attribs.src;
+        return { tagName, attribs: { ...attribs, src: absolutize(src, baseUrl) ?? "", loading: "lazy" } };
+      },
       source: (tagName, attribs) => ({ tagName, attribs: { ...attribs, src: absolutize(attribs.src, baseUrl) ?? "" } }),
       video: (tagName, attribs) => ({
         tagName,
         attribs: { ...attribs, src: absolutize(attribs.src, baseUrl) ?? "", poster: absolutize(attribs.poster, baseUrl) ?? "" },
       }),
     },
-    exclusiveFilter: (frame) => frame.tag === "img" && !frame.attribs.src,
+    // Drop images without a source, and embeds whose src was missing or not on an allowed host.
+    exclusiveFilter: (frame) => (frame.tag === "img" || frame.tag === "iframe") && !frame.attribs.src,
   });
 }
 
