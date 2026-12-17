@@ -6,6 +6,29 @@ import { fetchText } from "./http";
 import { sanitizeHtml } from "./html";
 import { indexArticle } from "./search";
 
+const hasSource = (img: Element) => ["src", "srcset", "data-src", "data-lazy-src", "data-original"].some((a) => img.getAttribute(a));
+
+/**
+ * Lazy-loading sites pair a source-less placeholder <img> with a <noscript> holding the real one.
+ * Readability only recovers it when the <noscript> follows the placeholder; otherwise it turns a bare
+ * filename attribute (e.g. Eurogamer's data-uri="x.jpg") into a src on the wrong host. Swap them first.
+ */
+function unwrapNoscriptImages(doc: Document): void {
+  for (const ns of Array.from(doc.querySelectorAll("noscript"))) {
+    // jsdom parses <noscript> content as elements (scripting is off), but fall back to its text just in case.
+    const tpl = doc.createElement("template");
+    tpl.innerHTML = ns.children.length ? ns.innerHTML : (ns.textContent ?? "");
+    const imgs = tpl.content.querySelectorAll("img");
+    if (imgs.length !== 1 || !hasSource(imgs[0])) continue;
+    const placeholder = [ns.previousElementSibling, ns.nextElementSibling].find(
+      (el) => el?.tagName === "IMG" && !hasSource(el),
+    );
+    if (!placeholder) continue;
+    placeholder.replaceWith(imgs[0]);
+    ns.remove();
+  }
+}
+
 /** Fetch the original page, extract the main content with Readability, and cache it on the article. */
 export async function fetchFullText(articleId: number): Promise<string> {
   const db = getDb();
@@ -22,6 +45,7 @@ export async function fetchFullText(articleId: number): Promise<string> {
 
   const virtualConsole = new VirtualConsole(); // swallow CSS parse noise from real-world pages
   const dom = new JSDOM(res.text, { url: res.url, virtualConsole });
+  unwrapNoscriptImages(dom.window.document);
   const parsed = new Readability(dom.window.document).parse();
   dom.window.close();
   if (!parsed?.content) throw new Error("Could not extract article content");
