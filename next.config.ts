@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // .next/standalone. It never reaches the Docker image: data/ is in .gitignore and .dockerignore.
   // better-sqlite3 and jsdom are on Next's built-in external list; listed here to be explicit.
   serverExternalPackages: ["better-sqlite3", "jsdom", "@mozilla/readability"],
+  experimental: {
+    // Let `next dev` keep security-upgrade instructions in AGENTS.md up to date.
+    agentUpgrade: "security",
+  },
   turbopack: {
     rules: {
       "*.css": {
